@@ -894,8 +894,10 @@ function rowDaysText(r) {
   const d = Math.round((parse(r.pe) - parse(r.ps)) / 86400000) + 1;
   return d > 0 ? `${d}일` : "";
 }
+const rowHasPeriod = r => /발전기|발전|kw/i.test(r.item || "") || !!(r.ps || r.pe); // 발전기 줄(또는 이미 날짜가 있는 줄)에만 표시
 function rowPeriodHtml(b, bi, ri, mobile) {
   const r = b.rows[ri], c = mobile ? "f" : "cell";
+  if (!rowHasPeriod(r)) return "";
   return `<div class="rper"><span class="rlbl">투입~철수</span>
     <input class="${c} rdate" inputmode="decimal" autocomplete="off" data-date="1" placeholder="투입" data-b="${bi}" data-r="${ri}" data-f="ps" value="${esc(r.ps || "")}" aria-label="투입일">
     <span>~</span>
@@ -1554,7 +1556,7 @@ document.addEventListener("change", e => {
     if (f === "vat") r.vat = el.value.trim() === "" ? null : num(el.value);
     else if (f === "supply") r[f] = num(el.value);
     else if (f === "qty") { const q = num(el.value); r.qty = q > 1 ? q : ""; el.value = r.qty; }
-    else r[f] = el.value;
+    else { const had = f === "item" ? rowHasPeriod(r) : null; r[f] = el.value; if (f === "item" && had !== rowHasPeriod(r)) { save(); return render(); } }
     if (f === "ps" || f === "pe") {
       const rp = el.closest(".rper"); const dd = rp && rp.querySelector(".rdays"); if (dd) dd.textContent = rowDaysText(r);
       // 거래 임대기간이 비어 있으면 항목 날짜 중 가장 빠른 투입 ~ 가장 늦은 철수로 채움
@@ -1937,7 +1939,7 @@ const HELP_HTML = `<div class="uidlg-box helpbox" role="dialog" aria-modal="true
       <li><b>거래 추가</b>를 누르면 새 줄이 생겨요. <b>날짜부터</b> 입력하세요 (예: 10/3, 1003).</li>
       <li>업체명을 넣으면 예전에 쓴 <b>사업자번호·연락처</b>가 자동으로 따라와요.</li>
       <li>공급내역은 <b>+ 공급내역 항목 추가</b>로 줄을 늘릴 수 있어요 (발전기·전선·운임 등).</li>
-      <li>같은 현장에 발전기가 따로 들어가고 따로 빠지면, 항목마다 밑에 있는 <b>투입~철수</b> 칸에 날짜를 넣으세요. 일수가 자동으로 나와요. 거래 임대기간이 비어 있으면 가장 빠른 투입~가장 늦은 철수로 채워져요.</li>
+      <li>같은 현장에 발전기가 따로 들어가고 따로 빠지면, 발전기 항목 밑에 있는 <b>투입~철수</b> 칸에 날짜를 넣으세요(항목 이름에 "발전기"가 들어간 줄에만 나와요). 일수가 자동으로 나와요. 거래 임대기간이 비어 있으면 가장 빠른 투입~가장 늦은 철수로 채워져요.</li>
     </ul>
   </section>
 
