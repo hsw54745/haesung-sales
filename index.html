@@ -214,6 +214,12 @@
   td.auto { background:var(--auto); text-align:right; padding:0 8px; }
   .minus { color:var(--minus); }
   .itemcell { display:flex; align-items:center; }
+  .rper { display:flex; align-items:center; gap:3px; margin:2px 0 0 10px; font-size:11px; color:var(--muted); white-space:nowrap; }
+  .rper .rlbl { font-size:10.5px; }
+  .rper input.rdate { width:74px !important; min-width:0; height:22px !important; min-height:22px !important; font-size:11.5px !important; padding:0 3px !important; text-align:center; }
+  .rper .rdays { font-weight:700; color:var(--ink, #333); }
+  .item .rper { margin:6px 0 0; font-size:13px; }
+  .item .rper input.rdate { width:96px !important; height:32px !important; font-size:14px !important; }
   .itemcell input.cell { text-align:left; padding-left:14px; }
   /* 입력한 글자 길이만큼 칸이 자동으로 넓어짐 */
   .autow { display:inline-grid; flex:1 0 auto; }
@@ -629,7 +635,7 @@ function normDate(raw) {
 const md = s => s ? `${+s.slice(5, 7)}/${+s.slice(8)}` : "";
 
 /* ---------- 데이터 ---------- */
-const newRow = item => ({ item, qty:"", supply:0, vat:null });
+const newRow = item => ({ item, qty:"", supply:0, vat:null, ps:"", pe:"" });
 
 
 let data;
@@ -643,7 +649,7 @@ function normalize(b) {
     b.rows.filter(Boolean).forEach(r => { if (r.paid) b.payments.push({ date:r.payDate || "", amount:r.paid, note:"" }); });
   }
   b.payments = b.payments.filter(Boolean).map(x => ({ date:x.date ?? "", amount:x.amount || 0, note:x.note ?? "" }));
-  b.rows = b.rows.filter(Boolean).map(r => ({ item:r.item ?? "", qty:(+r.qty > 1 ? +r.qty : ""), supply:r.supply || 0, vat:r.vat ?? null }));
+  b.rows = b.rows.filter(Boolean).map(r => ({ item:r.item ?? "", qty:(+r.qty > 1 ? +r.qty : ""), supply:r.supply || 0, vat:r.vat ?? null, ps:r.ps ?? "", pe:r.pe ?? "" })); // ps·pe: 항목(발전기)별 투입·철수일
   for (const k of ["bizno","contractEnd","draftMonth","date","company","site","manager","phone","period","periodStart","periodEnd","memo","contractId"]) b[k] ??= "";
   if (!Array.isArray(b.contacts)) b.contacts = [{ name:b.manager || "", phone:b.phone || "" }];
   b.contacts = b.contacts.filter(Boolean).map(c => ({ name:c.name ?? "", phone:c.phone ?? "" }));
@@ -881,6 +887,20 @@ function periodText(b) {
   if (!isISO(b.periodStart) || !isISO(b.periodEnd)) return b.period ? esc(b.period) : "";
   const d = Math.round((parse(b.periodEnd) - parse(b.periodStart)) / 86400000) + 1;
   return d > 0 ? `${d}일` : `<span class="bad">종료일이 시작일보다 빠름</span>`;
+}
+// 항목(발전기)별 투입~철수 (같은 현장이라도 대마다 날짜가 다를 때)
+function rowDaysText(r) {
+  if (!isISO(r.ps) || !isISO(r.pe)) return "";
+  const d = Math.round((parse(r.pe) - parse(r.ps)) / 86400000) + 1;
+  return d > 0 ? `${d}일` : "";
+}
+function rowPeriodHtml(b, bi, ri, mobile) {
+  const r = b.rows[ri], c = mobile ? "f" : "cell";
+  return `<div class="rper"><span class="rlbl">투입~철수</span>
+    <input class="${c} rdate" inputmode="decimal" autocomplete="off" data-date="1" placeholder="투입" data-b="${bi}" data-r="${ri}" data-f="ps" value="${esc(r.ps || "")}" aria-label="투입일">
+    <span>~</span>
+    <input class="${c} rdate" inputmode="decimal" autocomplete="off" data-date="1" placeholder="철수" data-b="${bi}" data-r="${ri}" data-f="pe" value="${esc(r.pe || "")}" aria-label="철수일">
+    <span class="rdays">${rowDaysText(r)}</span></div>`;
 }
 
 /* ---------- 장기임대 ---------- */
@@ -1153,7 +1173,7 @@ function tableView(list) {
             <option value="short" ${b.longTerm ? "" : "selected"}>단기</option><option value="long" ${b.longTerm ? "selected" : ""}>장기</option></select>${b.longTerm ? `<label class="endchk ${b.ltEnded ? "on" : ""}"><input type="checkbox" data-b="${bi}" data-f="endHere" ${b.ltEnded ? "checked" : ""}>이달 종료</label>` : ""}</td>`;
       body += `
         <td><div class="itemcell"><span class="autow" data-v="${esc(r.item)}"><input class="cell" size="1" list="dl-items" data-b="${bi}" data-r="${ri}" data-f="item" value="${esc(r.item)}" placeholder="항목명"></span>
-          <button title="항목 삭제" aria-label="항목 삭제" data-delrow="${bi}-${ri}">×</button></div></td>
+          <button title="항목 삭제" aria-label="항목 삭제" data-delrow="${bi}-${ri}">×</button></div>${rowPeriodHtml(b, bi, ri, false)}</td>
         <td class="qtycell"><input class="cell num" inputmode="numeric" data-b="${bi}" data-r="${ri}" data-f="qty" value="${+r.qty > 1 ? +r.qty : ""}"></td>
         <td><input class="cell num" inputmode="numeric" data-b="${bi}" data-r="${ri}" data-f="supply" value="${fmt(r.supply)}"></td>
         <td>${b.payType === "cash" ? `<span class="vat-cash">—</span>` : `<input class="cell num vat-auto" inputmode="numeric" data-b="${bi}" data-r="${ri}" data-f="vat" value="${autoVat && b.payType !== "card" ? "" : (r.vat === 0 ? "0" : fmt(r.vat))}" placeholder="${b.payType === "card" ? "직접 입력" : (fmt(vatOf(r, b)) || "0")}">`}</td>
@@ -1212,6 +1232,7 @@ function cardView(list) {
           <input class="f" list="dl-items" data-b="${bi}" data-r="${ri}" data-f="item" value="${esc(r.item)}" placeholder="항목명">
           <button aria-label="항목 삭제" data-delrow="${bi}-${ri}">×</button>
         </div>
+        ${rowPeriodHtml(b, bi, ri, true)}
         <div class="grid2">
           <label>수량<input class="f num" inputmode="numeric" data-b="${bi}" data-r="${ri}" data-f="qty" value="${+r.qty > 1 ? +r.qty : ""}"></label>
           <label>공급가액<input class="f num" inputmode="numeric" data-b="${bi}" data-r="${ri}" data-f="supply" value="${fmt(r.supply)}" placeholder="0"></label>
@@ -1534,6 +1555,19 @@ document.addEventListener("change", e => {
     else if (f === "supply") r[f] = num(el.value);
     else if (f === "qty") { const q = num(el.value); r.qty = q > 1 ? q : ""; el.value = r.qty; }
     else r[f] = el.value;
+    if (f === "ps" || f === "pe") {
+      const rp = el.closest(".rper"); const dd = rp && rp.querySelector(".rdays"); if (dd) dd.textContent = rowDaysText(r);
+      // 거래 임대기간이 비어 있으면 항목 날짜 중 가장 빠른 투입 ~ 가장 늦은 철수로 채움
+      if (!b.longTerm && !b.periodStart && !b.periodEnd) {
+        const ss = b.rows.map(x => x.ps).filter(isISO).sort(), ee = b.rows.map(x => x.pe).filter(isISO).sort();
+        if (ss.length && ee.length) {
+          b.periodStart = ss[0]; b.periodEnd = ee[ee.length - 1]; b.period = "";
+          const sc = el.closest("tbody.block") || el.closest(".card");
+          if (sc) { const a1 = sc.querySelector('input[data-f="periodStart"]'), a2 = sc.querySelector('input[data-f="periodEnd"]'), d = sc.querySelector(".days");
+            if (a1) a1.value = b.periodStart; if (a2) a2.value = b.periodEnd; if (d) d.innerHTML = periodText(b); }
+        }
+      }
+    }
     liveUpdate(el, b); save(); return;
   }
   if (el.dataset.p !== undefined) {
@@ -1732,7 +1766,7 @@ function printView(list) {
       if (ri === 0) body += `<td rowspan="${span}" class="nw">${esc(b.date)}</td><td rowspan="${span}" class="nw">${esc(b.company)}${b.bizno ? `<br><span class="muted2">${esc(b.bizno)}</span>` : ""}</td>
         <td rowspan="${span}" class="l">${esc(b.site)}</td><td rowspan="${span}" class="nw">${b.contacts.map(c => esc(c.name) + (c.phone ? ` <span class="muted2">${esc(c.phone)}</span>` : "")).filter(x => x.trim()).join("<br>") || "-"}</td>
         <td rowspan="${span}" class="nw">${per}</td><td rowspan="${span}">${kind}</td>`;
-      body += `<td class="l nw">${esc(r.item)}</td><td class="r">${+r.qty > 0 ? +r.qty : 1}</td><td class="r">${fmt(r.supply) || "0"}</td><td class="r">${fmt(vatOf(r, b)) || "0"}</td><td class="r">${fmt(lineOf(r, b)) || "0"}</td>`;
+      body += `<td class="l nw">${esc(r.item)}${(isISO(r.ps) || isISO(r.pe)) ? `<br><span class="muted2">${isISO(r.ps) ? md(r.ps) : "?"}~${isISO(r.pe) ? md(r.pe) : "?"} ${rowDaysText(r)}</span>` : ""}</td><td class="r">${+r.qty > 0 ? +r.qty : 1}</td><td class="r">${fmt(r.supply) || "0"}</td><td class="r">${fmt(vatOf(r, b)) || "0"}</td><td class="r">${fmt(lineOf(r, b)) || "0"}</td>`;
       if (ri === 0) body += `<td rowspan="${span}" class="r">${pays}</td>
         <td rowspan="${span}" class="r"><span class="muted2">청구금액</span><br><b>${won(t.supply + t.vat)}</b><br><span class="muted2">잔액</span><br><b>${won(t.bal)}</b></td>
         <td rowspan="${span}" class="pst nw">${stTxt}<br><span class="muted2">${(b.payType === "cash" || b.payType === "card") ? "계산서 없음" : (b.invoiced ? "계산서 ✓" : "계산서 미발행")}</span></td><td rowspan="${span}" class="pmemo">${esc(b.memo)}</td>`;
@@ -1903,6 +1937,7 @@ const HELP_HTML = `<div class="uidlg-box helpbox" role="dialog" aria-modal="true
       <li><b>거래 추가</b>를 누르면 새 줄이 생겨요. <b>날짜부터</b> 입력하세요 (예: 10/3, 1003).</li>
       <li>업체명을 넣으면 예전에 쓴 <b>사업자번호·연락처</b>가 자동으로 따라와요.</li>
       <li>공급내역은 <b>+ 공급내역 항목 추가</b>로 줄을 늘릴 수 있어요 (발전기·전선·운임 등).</li>
+      <li>같은 현장에 발전기가 따로 들어가고 따로 빠지면, 항목마다 밑에 있는 <b>투입~철수</b> 칸에 날짜를 넣으세요. 일수가 자동으로 나와요. 거래 임대기간이 비어 있으면 가장 빠른 투입~가장 늦은 철수로 채워져요.</li>
     </ul>
   </section>
 
@@ -2043,7 +2078,7 @@ document.getElementById("csvBtn").onclick = () => {
     const ptn = b.payType === "cash" ? "현금" : b.payType === "card" ? "카드" : "일반";
     const cNames = b.contacts.map(c => c.name).filter(Boolean).join(" / ");
     const cPhones = b.contacts.map(c => c.phone).filter(Boolean).join(" / ");
-    b.rows.forEach((r, i) => lines.push([b.date, i === 0 ? ptn : "", b.company, b.bizno || "", b.site, cNames, cPhones, per, kind, r.item, (+r.qty > 0 ? +r.qty : 1), r.supply || 0,
+    b.rows.forEach((r, i) => lines.push([b.date, i === 0 ? ptn : "", b.company, b.bizno || "", b.site, cNames, cPhones, per, kind, r.item + ((isISO(r.ps) || isISO(r.pe)) ? ` (${r.ps || "?"}~${r.pe || "?"})` : ""), (+r.qty > 0 ? +r.qty : 1), r.supply || 0,
       vatOf(r, b), lineOf(r, b), i === 0 ? pays : "", i === 0 ? t.paid : "", i === 0 ? t.bal : "", i === 0 ? st : "", i === 0 ? ((b.payType === "cash" || b.payType === "card") ? "해당없음" : (b.invoiced ? "발행" : "미발행")) : "", i === 0 ? b.memo : ""]));
   });
   const csv = "\uFEFF" + lines.map(l => l.map(c => `"${String(c ?? "").replace(/"/g, '""')}"`).join(",")).join("\n");
