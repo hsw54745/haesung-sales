@@ -214,10 +214,10 @@
   td.auto { background:var(--auto); text-align:right; padding:0 8px; }
   .minus { color:var(--minus); }
   .itemcell { display:flex; align-items:center; }
-  .rper { display:flex; align-items:center; gap:3px; margin:2px 0 0 10px; font-size:11px; color:var(--muted); white-space:nowrap; }
-  .rper .rlbl { font-size:10.5px; }
-  .rper input.rdate { width:74px !important; min-width:0; height:22px !important; min-height:22px !important; font-size:11.5px !important; padding:0 3px !important; text-align:center; }
-  .rper .rdays { font-weight:700; color:var(--ink, #333); }
+  .rper { display:flex; align-items:center; gap:3px; margin:3px 0 1px 8px; font-size:13px; color:var(--muted); white-space:nowrap; }
+  td .rper .rlbl { display:none; }   /* 표에서는 칸이 좁아 글자 없이 날짜 칸만 (자리 표시: 투입 / 철수) */
+  .rper input.rdate { width:96px !important; min-width:0; height:28px !important; min-height:28px !important; font-size:13.5px !important; padding:0 4px !important; text-align:center; border:1px solid #cfd6dd !important; border-radius:4px; }
+  .rper .rdays { font-weight:800; color:var(--ink, #333); font-size:13.5px; }
   .item .rper { margin:6px 0 0; font-size:13px; }
   .item .rper input.rdate { width:96px !important; height:32px !important; font-size:14px !important; }
   .itemcell input.cell { text-align:left; padding-left:14px; }
@@ -1200,7 +1200,7 @@ function tableView(list) {
   return `<table>
     <thead><tr>
       <th style="width:62px">구분</th><th style="width:130px">날짜</th><th style="width:168px">업체명</th><th style="width:175px">주소</th>
-      <th style="width:150px; white-space:nowrap">담당자 / 연락처</th><th style="width:150px">임대기간</th><th style="width:92px">임대구분</th><th style="width:200px">공급내역</th>
+      <th style="width:150px; white-space:nowrap">담당자 / 연락처</th><th style="width:150px">임대기간</th><th style="width:92px">임대구분</th><th style="width:250px">공급내역</th>
       <th style="width:56px">수량</th><th style="width:110px">공급가액</th><th style="width:100px">부가세</th><th style="width:110px">합계</th>
       <th style="width:258px">입금 내역 <small>(날짜 · 금액)</small></th><th style="width:150px">청구금액 / 잔액</th><th style="width:170px">상태</th>
       <th style="width:175px">비고</th>
