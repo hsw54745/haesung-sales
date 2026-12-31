@@ -957,12 +957,52 @@ function ensureCarryOver() {
     let cur = latestOf(id), guard = 0;
     while (!cur.ltEnded && nextStart(cur).slice(0, 7) <= until && guard++ < 36) {
       if (cur.contractEnd && isISO(cur.contractEnd) && nextStart(cur) > cur.contractEnd) { cur.ltEnded = true; break; }
-      if ((cur.rows || []).length && !carryRows(cur).length) { cur.ltEnded = true; break; }  // 전부 철수 → 종료
+      if ((cur.rows || []).length && !carryRows(cur).length) { cur.ltEnded = true; cur.autoEnded = true; break; }  // 전부 철수 → 종료
       cur = makeNext(cur); data.push(cur); made.push(cur);
     }
   });
   if (made.length) save();
   return made;
+}
+// 장기 거래에서 철수일을 고쳤을 때: 이미 만들어진 다음 달 거래에도 반영
+function syncCarriedPe(b, r, oldPe) {
+  const notes = []; let changed = false;
+  // 철수일 때문에 자동 종료됐던 거래가 다시 이어지게 된 경우
+  if (b.autoEnded && b.ltEnded && carryRows(b).length) {
+    b.ltEnded = false; b.autoEnded = false; changed = true;
+    const made = ensureCarryOver();
+    if (made.length) notes.push(`철수일이 바뀌어서 ${[...new Set(made.map(monthOf))].map(monthLabel).join(", ")}로 다시 넘겼어요`);
+    save(); render(); if (notes.length) toast(notes.join(". "));
+    return;
+  }
+  const bills = contractBills(b.contractId), later = bills.slice(bills.indexOf(b) + 1);
+  const match = x => x.rows.findIndex(y => y.item === r.item && (y.supply || 0) === (r.supply || 0) && y.pe === (isISO(oldPe) ? oldPe : ""));
+  const kept = [], dropped = [];
+  for (let i = 0; i < later.length; i++) {
+    const x = later[i], k = match(x);
+    if (k < 0) {
+      if (!isISO(r.pe) || r.pe >= keyOf(x)) notes.push(`${monthLabel(monthOf(x))} 거래에는 이 줄이 없어요. 필요하면 직접 추가해 주세요`);
+      break;
+    }
+    if (isISO(r.pe) && r.pe < keyOf(x)) {            // 그 달 시작 전에 철수 → 그 달부터 빼야 함
+      later.slice(i).forEach(z => {
+        const j = match(z);
+        if (j < 0) return;
+        if (!untouchedBill(z)) { kept.push(z); return; }
+        z.rows.splice(j, 1); changed = true;
+        if (!z.rows.length) { data = data.filter(q => q !== z); dropped.push(z); }
+      });
+      const left = contractBills(b.contractId), last = left[left.length - 1];
+      if (last && !last.ltEnded && last.rows.length && !carryRows(last).length && nextStart(last).slice(0, 7) <= lastMonthKey()) { last.ltEnded = true; last.autoEnded = true; }
+      if (dropped.length) notes.push(`발전기가 다 철수해서 미리 만들어진 ${[...new Set(dropped.map(monthOf))].map(monthLabel).join(", ")} 거래는 지우고 이달로 종료했어요`);
+      else if (changed) notes.push("이미 만들어진 다음 달 거래에서 이 발전기 줄을 뺐어요");
+      break;
+    }
+    x.rows[k].pe = r.pe; changed = true;              // 아직 현장에 있음 → 철수일만 맞춰 줌
+  }
+  if (kept.length) notes.push(`${[...new Set(kept.map(monthOf))].map(monthLabel).join(", ")} 거래는 입금·메모·확인이 있어서 그대로 뒀어요. 그 달에서 직접 확인해 주세요`);
+  if (changed) { save(); render(); }
+  if (notes.length) toast(notes.join(". "));
 }
 function toast(msg) {
   const t = document.getElementById("toast");
@@ -989,7 +1029,7 @@ function setEndHere(b, on) {
   if (on) {
     const later = bills.slice(bills.indexOf(b) + 1);
     const drop = later.filter(untouchedBill), keep = later.filter(x => !untouchedBill(x));
-    bills.forEach(x => x.ltEnded = false);
+    bills.forEach(x => { x.ltEnded = false; x.autoEnded = false; });
     b.ltEnded = true;
     // 기간 종료일을 실제 종료한 날(오늘)로 바꿈. 오늘이 이 달 기간 밖이면 원래 종료일 유지
     const t = today();
@@ -1008,12 +1048,13 @@ function setEndHere(b, on) {
     if (keep.length) msg += `. ${keep.map(monthOf).map(monthLabel).join(", ")} 건은 입력된 내용이 있어서 남겨뒀어요`;
     toast(msg);
   } else {
-    b.ltEnded = false;
+    b.ltEnded = false; b.autoEnded = false;
     if (b.origEnd) { b.periodEnd = b.origEnd; }
     b.origEnd = null;
     contractBills(b.contractId).forEach(x => x.contractEnd = "");
     save();
     const made = ensureCarryOver(); render();
+    if (b.ltEnded) { toast("발전기 철수일이 모두 이번 달로 적혀 있어서 종료 상태로 남아요. 계속 임대하면 철수일을 지우거나 고쳐주세요"); return; }
     toast(made.length ? `종료를 취소하고 ${[...new Set(made.map(monthOf))].map(monthLabel).join(", ")}로 다시 넘겼어요` : "종료를 취소했어요");
   }
 }
@@ -1558,7 +1599,7 @@ document.addEventListener("change", e => {
     if (f === "date") el.dataset.need = "0";
   }
   if (el.dataset.r !== undefined) {
-    const r = b.rows[+el.dataset.r];
+    const r = b.rows[+el.dataset.r], oldPe = r.pe;
     if (f === "vat") r.vat = el.value.trim() === "" ? null : num(el.value);
     else if (f === "supply") r[f] = num(el.value);
     else if (f === "qty") { const q = num(el.value); r.qty = q > 1 ? q : ""; el.value = r.qty; }
@@ -1576,7 +1617,9 @@ document.addEventListener("change", e => {
         }
       }
     }
-    liveUpdate(el, b); save(); return;
+    liveUpdate(el, b); save();
+    if (f === "pe" && b.longTerm && b.contractId && oldPe !== r.pe) syncCarriedPe(b, r, oldPe);
+    return;
   }
   if (el.dataset.p !== undefined) {
     const x = b.payments[+el.dataset.p];
